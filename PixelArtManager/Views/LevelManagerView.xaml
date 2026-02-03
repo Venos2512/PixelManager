@@ -1,0 +1,282 @@
+<UserControl x:Class="PixelArtManager.Views.LevelManagerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             xmlns:converters="clr-namespace:PixelArtManager.Converters"
+             xmlns:models="clr-namespace:PixelArtManager.Models"
+             xmlns:local="clr-namespace:PixelArtManager.Views"
+             mc:Ignorable="d" 
+             d:DesignHeight="600" d:DesignWidth="1200"
+             Background="{StaticResource BackgroundBrush}"
+             AllowDrop="True"
+             Drop="OnDrop"
+             DragOver="OnDragOver"
+             DragLeave="OnDragLeave">
+
+    <UserControl.Resources>
+        <converters:DifficultyToColorConverter x:Key="DifficultyToColorConverter"/>
+        <converters:StatusToVisibilityConverter x:Key="StatusToVisibilityConverter"/>
+        <converters:ByteArrayToImageConverter x:Key="ByteArrayToImageConverter"/>
+        <converters:NullToVisibilityConverter x:Key="NullToVisibilityConverter"/>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Action Bar -->
+        <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" Padding="16,8">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="➕ Add Level" Command="{Binding AddLevelCommand}" Margin="0,0,8,0"/>
+                <Button Content="🗑️ Remove" Command="{Binding RemoveLevelCommand}" 
+                        Style="{StaticResource DangerButton}" Margin="0,0,8,0"/>
+                <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="8,0"/>
+                <TextBlock Text="Drag and drop PNG files or CSV here to import" 
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Levels DataGrid -->
+        <DataGrid Grid.Row="1" 
+                  ItemsSource="{Binding PagedLevels}"
+                  SelectedItem="{Binding SelectedLevel}"
+                  Margin="16,16,16,8"
+                  VirtualizingPanel.IsVirtualizing="True"
+                  VirtualizingPanel.VirtualizationMode="Recycling"
+                  EnableRowVirtualization="True">
+            
+            <DataGrid.Columns>
+                <!-- Level Number -->
+                <DataGridTextColumn Header="LEVEL" 
+                                    Binding="{Binding LevelNumber}" 
+                                    Width="60"
+                                    IsReadOnly="True">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                            <Setter Property="FontWeight" Value="Bold"/>
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+
+                <!-- Difficulty -->
+                <DataGridTemplateColumn Header="DIFFICULTY" Width="100">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Border Background="{Binding Difficulty, Converter={StaticResource DifficultyToColorConverter}}"
+                                    CornerRadius="4"
+                                    Padding="8,4"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Difficulty}" 
+                                           Foreground="White"
+                                           FontWeight="SemiBold"
+                                           FontSize="11"/>
+                            </Border>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                    <DataGridTemplateColumn.CellEditingTemplate>
+                        <DataTemplate>
+                            <ComboBox ItemsSource="{Binding Source={x:Static local:DifficultyValues.All}}"
+                                      SelectedItem="{Binding Difficulty, UpdateSourceTrigger=PropertyChanged}"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellEditingTemplate>
+                </DataGridTemplateColumn>
+
+                <!-- Colors -->
+                <DataGridTextColumn Header="COLORS" 
+                                    Binding="{Binding Colors}" 
+                                    Width="70"
+                                    IsReadOnly="True">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+
+                <!-- Size -->
+                <DataGridTextColumn Header="SIZE" 
+                                    Binding="{Binding Size}" 
+                                    Width="80">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+
+                <!-- Assigned Image / Matching Count -->
+                <DataGridTemplateColumn Header="ASSIGNED IMAGE" Width="220">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Grid VerticalAlignment="Center">
+                                <!-- When assigned: show image and filename -->
+                                <StackPanel Orientation="Horizontal" 
+                                            Visibility="{Binding AssignedImagePath, Converter={StaticResource NullToVisibilityConverter}}">
+                                    <Border Background="{StaticResource SurfaceLightBrush}" 
+                                            Width="48" Height="48"
+                                            CornerRadius="4"
+                                            Margin="0,2,8,2">
+                                        <Image Source="{Binding ThumbnailData, Converter={StaticResource ByteArrayToImageConverter}}"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                               Margin="2"/>
+                                    </Border>
+                                    <TextBlock Text="{Binding AssignedImageName}" 
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"
+                                               MaxWidth="140"/>
+                                </StackPanel>
+                                
+                                <!-- When not assigned: show matching count -->
+                                <StackPanel Orientation="Horizontal"
+                                            Visibility="{Binding AssignedImagePath, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}">
+                                    <Border Background="{StaticResource SurfaceLightBrush}"
+                                            CornerRadius="4"
+                                            Padding="8,4">
+                                        <TextBlock Text="{Binding MatchingImageCountText}" 
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   FontSize="12"/>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <!-- Status -->
+                <DataGridTemplateColumn Header="STATUS" Width="100">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Border Background="{StaticResource AccentBrush}"
+                                    CornerRadius="4"
+                                    Padding="8,4"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding Status, Converter={StaticResource StatusToVisibilityConverter}}">
+                                <TextBlock Text="Assigned" 
+                                           Foreground="White"
+                                           FontSize="11"/>
+                            </Border>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <!-- Actions -->
+                <DataGridTemplateColumn Header="ACTIONS" Width="200">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Change" 
+                                        Command="{Binding DataContext.AssignImageCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                        CommandParameter="{Binding}"
+                                        Margin="0,0,4,0"
+                                        Padding="8,4"/>
+                                <Button Content="Remove" 
+                                        Command="{Binding DataContext.RemoveImageCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Margin="0,0,4,0"
+                                        Padding="8,4"/>
+                                <Button Content="🎨" 
+                                        Command="{Binding DataContext.OpenInAsepriteCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                        CommandParameter="{Binding}"
+                                        ToolTip="Open in Aseprite"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Padding="8,4"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Pagination Controls -->
+        <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" Padding="16,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                
+                <!-- Left side - info -->
+                <TextBlock Grid.Column="0" 
+                           Text="{Binding PageInfo}" 
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"/>
+                
+                <!-- Center - navigation buttons -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Button Content="⏮" 
+                            Command="{Binding FirstPageCommand}"
+                            ToolTip="Trang đầu"
+                            Style="{StaticResource SecondaryButton}"
+                            Width="36" Height="28"
+                            Margin="2,0"/>
+                    <Button Content="◀" 
+                            Command="{Binding PreviousPageCommand}"
+                            ToolTip="Trang trước"
+                            Style="{StaticResource SecondaryButton}"
+                            Width="36" Height="28"
+                            Margin="2,0"/>
+                    <TextBlock Text="{Binding CurrentPage}" 
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               FontWeight="Bold"
+                               FontSize="14"
+                               VerticalAlignment="Center"
+                               Margin="12,0"/>
+                    <Button Content="▶" 
+                            Command="{Binding NextPageCommand}"
+                            ToolTip="Trang sau"
+                            Style="{StaticResource SecondaryButton}"
+                            Width="36" Height="28"
+                            Margin="2,0"/>
+                    <Button Content="⏭" 
+                            Command="{Binding LastPageCommand}"
+                            ToolTip="Trang cuối"
+                            Style="{StaticResource SecondaryButton}"
+                            Width="36" Height="28"
+                            Margin="2,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Loading Overlay -->
+        <Border Grid.Row="1" Grid.RowSpan="2"
+                Background="#80000000"
+                Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Text="Loading..." 
+                           Foreground="White" 
+                           FontSize="18"
+                           HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Drop Overlay -->
+        <Border x:Name="DropOverlay" 
+                Grid.Row="1" Grid.RowSpan="2"
+                Background="#80007ACC"
+                Visibility="Collapsed">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Text="📥" FontSize="48" HorizontalAlignment="Center"/>
+                <TextBlock Text="Drop files here" 
+                           Foreground="White" 
+                           FontSize="18"
+                           HorizontalAlignment="Center"
+                           Margin="0,8,0,0"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

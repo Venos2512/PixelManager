@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tool Đổi Tên File - Import File</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f0f2f5;
+        }
+        .container {
+            max-width: 900px;
+            margin: auto;
+            background: #fff;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            color: #1e3a8a;
+            text-align: center;
+            border-bottom: 2px solid #e5e7eb;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        h2 {
+            margin-top: 20px;
+            color: #3b82f6;
+            font-size: 1.2em;
+        }
+        input[type="file"], select {
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            width: 100%;
+            margin-bottom: 15px;
+            box-sizing: border-box;
+            background-color: #f9fafb;
+        }
+        .control-group {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .control-group > div {
+            flex: 1;
+        }
+        button {
+            padding: 12px 20px;
+            font-size: 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.1s;
+            width: 100%;
+        }
+        #processButton {
+            background-color: #10b981;
+            color: white;
+        }
+        #processButton:hover {
+            background-color: #059669;
+        }
+        #downloadButton {
+            background-color: #3b82f6;
+            color: white;
+            margin-top: 10px;
+            display: none; /* Ẩn cho đến khi có kết quả */
+        }
+        #downloadButton:hover {
+            background-color: #2563eb;
+        }
+        textarea {
+            width: 100%;
+            height: 300px;
+            padding: 15px;
+            border: 2px solid #d1d5db;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 14px;
+            box-sizing: border-box;
+            background-color: #fff;
+            resize: vertical;
+        }
+        .note {
+            background-color: #eff6ff;
+            border: 1px solid #bfdbfe;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 6px;
+            color: #1e40af;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Tool Đổi Tên File theo Level (Import File)</h1>
+        
+        <div class="note">
+            <strong>Nguyên tắc:</strong> Đọc file JSON, lấy tên gốc từ trường **"assignedImage"** và đổi thành **Paint_Lv[level].[ext]**.
+        </div>
+        
+        <h2>1. Chọn File & Cài Đặt</h2>
+        <input type="file" id="jsonFile" accept=".json" required>
+
+        <div class="control-group">
+            <div>
+                <label for="osSelect">Chọn Hệ Điều Hành (định dạng lệnh):</label>
+                <select id="osSelect">
+                    <option value="linux">Linux/macOS (mv)</option>
+                    <option value="windows">Windows (ren)</option>
+                    <option value="all">Tất cả (mv & ren)</option>
+                </select>
+            </div>
+            <div>
+                <button id="processButton" onclick="processFile()">Tạo Lệnh Đổi Tên</button>
+            </div>
+        </div>
+        
+        <h2>2. Kết Quả & Tải Xuống</h2>
+        <textarea id="outputCommands" placeholder="Kết quả sẽ xuất hiện ở đây sau khi xử lý..." readonly></textarea>
+        
+        <button id="downloadButton" onclick="downloadOutput()">Tải Xuống File Lệnh (.txt)</button>
+
+    </div>
+
+    <script>
+        /**
+         * Lấy phần mở rộng file
+         * @param {string} filename Tên file gốc
+         * @returns {string} Phần mở rộng file (bao gồm dấu chấm, ví dụ: .png)
+         */
+        function getFileExtension(filename) {
+            const parts = filename.split('.');
+            if (parts.length > 1) {
+                // Lấy phần tử cuối cùng (phần mở rộng) và nối lại với dấu chấm
+                return '.' + parts.pop();
+            }
+            return '';
+        }
+
+        /**
+         * Xử lý file JSON đã import
+         */
+        function processFile() {
+            const fileInput = document.getElementById('jsonFile');
+            const outputTextarea = document.getElementById('outputCommands');
+            const downloadButton = document.getElementById('downloadButton');
+            const osFormat = document.getElementById('osSelect').value;
+
+            outputTextarea.value = 'Đang xử lý...';
+            downloadButton.style.display = 'none';
+
+            if (fileInput.files.length === 0) {
+                outputTextarea.value = "Lỗi: Vui lòng chọn một file JSON.";
+                return;
+            }
+
+            const file = fileInput.files[0];
+            const reader = new FileReader();
+
+            reader.onload = function(event) {
+                const rawData = event.target.result;
+                let levelData;
+                let finalOutput = [];
+                let count = 0;
+
+                try {
+                    const json = JSON.parse(rawData);
+                    // Dựa vào snippet, dữ liệu levels nằm trong thuộc tính 'levels' hoặc trực tiếp là mảng
+                    levelData = Array.isArray(json) ? json : json.levels;
+                    
+                    if (!levelData || !Array.isArray(levelData)) {
+                        throw new Error('Không tìm thấy mảng "levels" hợp lệ trong file JSON.');
+                    }
+                } catch (e) {
+                    outputTextarea.value = `Lỗi phân tích cú pháp JSON: ${e.message}`;
+                    return;
+                }
+
+                finalOutput.push(`--- Danh sách Lệnh Đổi Tên (${osFormat.toUpperCase()}) ---`);
+                finalOutput.push(`Định dạng: Tên Gốc -> Tên Mới (Paint_Lv[level].[ext])`);
+                finalOutput.push(`Cần chạy các lệnh này trong thư mục chứa file ảnh.`);
+                finalOutput.push(`===================================================`);
+
+                levelData.forEach(item => {
+                    const level = item.level;
+                    const assignedImage = item.assignedImage;
+                    
+                    // Chỉ xử lý các mục có level hợp lệ và assignedImage là chuỗi (tên file)
+                    if (level && typeof assignedImage === 'string' && assignedImage.trim()) {
+                        const originalFilename = assignedImage.trim();
+                        const fileExtension = getFileExtension(originalFilename);
+                        
+                        // Tên file mới theo format: Paint_Lv[level].[ext]
+                        const newFilename = `Paint_Lv${level}${fileExtension}`;
+
+                        const windowsCommand = `ren "${originalFilename}" "${newFilename}"`;
+                        const linuxCommand = `mv "${originalFilename}" "${newFilename}"`;
+
+                        finalOutput.push(`\n# Level ${level}: ${originalFilename} -> ${newFilename}`);
+                        
+                        if (osFormat === 'windows' || osFormat === 'all') {
+                            finalOutput.push(windowsCommand);
+                        }
+                        if (osFormat === 'linux' || osFormat === 'all') {
+                            finalOutput.push(linuxCommand);
+                        }
+                        count++;
+                    }
+                });
+
+                if (count > 0) {
+                    finalOutput.push(`\n===================================================`);
+                    finalOutput.push(`Đã tạo thành công ${count} lệnh đổi tên.`);
+                    outputTextarea.value = finalOutput.join('\n');
+                    downloadButton.style.display = 'block';
+                } else {
+                    outputTextarea.value = "Không tìm thấy file ảnh nào cần đổi tên (assignedImage không phải là chuỗi hoặc dữ liệu rỗng).";
+                    downloadButton.style.display = 'none';
+                }
+            };
+
+            reader.onerror = function() {
+                outputTextarea.value = 'Lỗi khi đọc file.';
+            };
+
+            // Bắt đầu đọc file dưới dạng văn bản
+            reader.readAsText(file);
+        }
+
+        /**
+         * Tạo và kích hoạt tải xuống file text chứa các lệnh
+         */
+        function downloadOutput() {
+            const outputTextarea = document.getElementById('outputCommands');
+            const textContent = outputTextarea.value;
+            
+            if (!textContent || textContent.includes('Lỗi') || textContent.includes('Không tìm thấy')) {
+                alert("Không có lệnh hợp lệ để tải xuống.");
+                return;
+            }
+
+            const blob = new Blob([textContent], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            
+            a.href = url;
+            a.download = 'rename_commands_' + Date.now() + '.txt'; // Tên file có timestamp
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>

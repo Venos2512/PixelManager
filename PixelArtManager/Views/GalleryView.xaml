@@ -1,0 +1,266 @@
+<UserControl x:Class="PixelArtManager.Views.GalleryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             xmlns:converters="clr-namespace:PixelArtManager.Converters"
+             mc:Ignorable="d" 
+             d:DesignHeight="600" d:DesignWidth="400"
+             Background="{StaticResource BackgroundBrush}">
+
+    <UserControl.Resources>
+        <converters:ByteArrayToImageConverter x:Key="ByteArrayToImageConverter"/>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+        <converters:EmptyToVisibilityConverter x:Key="EmptyToVisibilityConverter"/>
+        <converters:BoolToAccentConverter x:Key="BoolToAccentConverter"/>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Action Bar -->
+        <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" Padding="8,6" BorderThickness="0,0,0,1" BorderBrush="{StaticResource BorderBrush}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Button Content="📂" 
+                            Command="{Binding BrowseFolderCommand}"
+                            ToolTip="Browse Folder"
+                            Padding="6,2"
+                            Margin="0,0,4,0"/>
+                    <Button Content="🔄" 
+                            Command="{Binding RefreshCommand}"
+                            ToolTip="Refresh"
+                            Padding="6,2"/>
+                </StackPanel>
+                
+                <!-- Search Box -->
+                <TextBox Grid.Column="1" 
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                         Margin="8,0"
+                         Padding="4,2"
+                         VerticalContentAlignment="Center">
+                    <TextBox.Style>
+                        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value="">
+                                    <Setter Property="Background">
+                                        <Setter.Value>
+                                            <VisualBrush AlignmentX="Left" Stretch="None">
+                                                <VisualBrush.Visual>
+                                                    <TextBlock Text="🔍 Search..." Foreground="Gray" Margin="4,0"/>
+                                                </VisualBrush.Visual>
+                                            </VisualBrush>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBox.Style>
+                </TextBox>
+                
+                <Button Grid.Column="2" Content="✕ Clear" 
+                        Command="{Binding ClearFiltersCommand}"
+                        ToolTip="Clear all filters"
+                        Padding="6,2"
+                        FontSize="10"/>
+            </Grid>
+        </Border>
+
+        <!-- Size Filters -->
+        <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" Padding="8,4" 
+                BorderThickness="0,0,0,1" BorderBrush="{StaticResource BorderBrush}"
+                Visibility="{Binding SizeFilters.Count, Converter={StaticResource EmptyToVisibilityConverter}, ConverterParameter=Invert}">
+            <StackPanel>
+                <TextBlock Text="📐 SIZE" FontSize="9" FontWeight="SemiBold" 
+                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                <ItemsControl ItemsSource="{Binding SizeFilters}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Margin="2" Padding="6,3" FontSize="10"
+                                    Command="{Binding DataContext.SelectSizeFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip="{Binding DisplayWithCount}"
+                                    Background="{Binding IsSelected, Converter={StaticResource BoolToAccentConverter}}">
+                                <TextBlock Text="{Binding DisplayText}" 
+                                           Foreground="{StaticResource TextPrimaryBrush}"/>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- Color Filters -->
+        <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" Padding="8,4" 
+                BorderThickness="0,0,0,1" BorderBrush="{StaticResource BorderBrush}"
+                Visibility="{Binding ColorFilters.Count, Converter={StaticResource EmptyToVisibilityConverter}, ConverterParameter=Invert}">
+            <StackPanel>
+                <TextBlock Text="🎨 COLORS" FontSize="9" FontWeight="SemiBold" 
+                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                <ItemsControl ItemsSource="{Binding ColorFilters}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Margin="2" Padding="6,3" FontSize="10"
+                                    Command="{Binding DataContext.SelectColorFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip="{Binding DisplayWithCount}"
+                                    Background="{Binding IsSelected, Converter={StaticResource BoolToAccentConverter}}">
+                                <TextBlock Text="{Binding DisplayText}" 
+                                           Foreground="{StaticResource TextPrimaryBrush}"/>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- Gallery Grid -->
+        <ScrollViewer Grid.Row="3" 
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Padding="8">
+            <ItemsControl ItemsSource="{Binding FilteredImages}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="{StaticResource SurfaceBrush}"
+                                BorderBrush="{StaticResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Margin="4"
+                                Width="100"
+                                Cursor="Hand"
+                                MouseLeftButtonDown="OnImageClick"
+                                MouseLeftButtonUp="OnImageMouseUp"
+                                MouseMove="OnImageMouseMove">
+                            <Border.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Assign to Selected Level" 
+                                              Click="OnAssignToLevel"/>
+                                    <Separator/>
+                                    <MenuItem Header="Open in Aseprite" 
+                                              Command="{Binding DataContext.OpenInAsepriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                              CommandParameter="{Binding}"/>
+                                    <MenuItem Header="Show in Explorer" 
+                                              Command="{Binding DataContext.ShowInExplorerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                </ContextMenu>
+                            </Border.ContextMenu>
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="80"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Thumbnail -->
+                                <Border Grid.Row="0" 
+                                        Background="{StaticResource SurfaceLightBrush}"
+                                        CornerRadius="6,6,0,0">
+                                    <Grid>
+                                        <Image Source="{Binding ThumbnailData, Converter={StaticResource ByteArrayToImageConverter}}"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                               Margin="4"/>
+                                        
+                                        <!-- Assigned Badge -->
+                                        <Border HorizontalAlignment="Right" 
+                                                VerticalAlignment="Top"
+                                                Background="#4CAF50"
+                                                CornerRadius="0,6,0,4"
+                                                Padding="4,2"
+                                                Visibility="{Binding IsAssigned, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <TextBlock Text="✓" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Info -->
+                                <StackPanel Grid.Row="1" Margin="6,4">
+                                    <TextBlock Text="{Binding FileName}" 
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               FontSize="10"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding FileName}"/>
+                                    <TextBlock Foreground="{StaticResource TextSecondaryBrush}"
+                                               FontSize="9"
+                                               Margin="0,2,0,0">
+                                        <Run Text="{Binding Dimensions, Mode=OneWay}"/>
+                                        <Run Text=" • "/>
+                                        <Run Text="{Binding ColorCount, StringFormat='{}{0}c', Mode=OneWay}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <!-- Loading Overlay -->
+        <Border Grid.Row="3" 
+                Background="#80000000"
+                Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <ProgressBar Value="{Binding LoadProgress}" 
+                             Width="200" 
+                             Height="20"
+                             Foreground="{StaticResource AccentBrush}"/>
+                <TextBlock Text="{Binding LoadProgress, StringFormat='Loading... {0}%'}" 
+                           Foreground="White" 
+                           FontSize="14"
+                           HorizontalAlignment="Center"
+                           Margin="0,8,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Empty State -->
+        <Border Grid.Row="3" 
+                Visibility="{Binding FilteredImages.Count, Converter={StaticResource EmptyToVisibilityConverter}}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Text="🖼️" FontSize="48" HorizontalAlignment="Center"/>
+                <TextBlock Text="No images found" 
+                           Foreground="{StaticResource TextSecondaryBrush}" 
+                           FontSize="16"
+                           HorizontalAlignment="Center"
+                           Margin="0,8,0,0"/>
+                <TextBlock Text="Add PNG files to the PixelArtGallery folder" 
+                           Foreground="{StaticResource TextSecondaryBrush}" 
+                           FontSize="12"
+                           HorizontalAlignment="Center"
+                           Margin="0,4,0,0"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>
