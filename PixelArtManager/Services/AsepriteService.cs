@@ -13,6 +13,7 @@ namespace PixelArtManager.Services
     {
         private readonly AppSettings _settings;
         private readonly Dictionary<int, string> _openedFiles = new();
+        private Process? _asepriteProcess;
 
         public event EventHandler<string>? FileFocused;
         public event EventHandler? AllProcessesClosed;
@@ -20,6 +21,49 @@ namespace PixelArtManager.Services
         public AsepriteService(AppSettings settings)
         {
             _settings = settings;
+            
+            // Auto-detect Aseprite if not configured
+            if (string.IsNullOrEmpty(_settings.AsepritePath) || !File.Exists(_settings.AsepritePath))
+            {
+                var detectedPath = TryDetectAsepritePath();
+                if (!string.IsNullOrEmpty(detectedPath))
+                {
+                    _settings.AsepritePath = detectedPath;
+                    _settings.Save();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Try to detect Aseprite installation path
+        /// </summary>
+        private string? TryDetectAsepritePath()
+        {
+            // Common installation paths
+            var possiblePaths = new[]
+            {
+                @"C:\Program Files\Aseprite\Aseprite.exe",
+                @"C:\Program Files (x86)\Aseprite\Aseprite.exe",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Aseprite\Aseprite.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Aseprite\Aseprite.exe"),
+            };
+
+            // Also check Steam common locations
+            var steamPaths = new[]
+            {
+                @"C:\Program Files (x86)\Steam\steamapps\common\Aseprite\Aseprite.exe",
+                @"C:\Program Files\Steam\steamapps\common\Aseprite\Aseprite.exe",
+            };
+
+            foreach (var path in possiblePaths.Concat(steamPaths))
+            {
+                if (File.Exists(path))
+                {
+                    return path;
+                }
+            }
+
+            return null;
         }
 
         public bool IsAsepriteConfigured => !string.IsNullOrEmpty(_settings.AsepritePath) && File.Exists(_settings.AsepritePath);
@@ -38,20 +82,39 @@ namespace PixelArtManager.Services
 
             try
             {
-                var processInfo = new ProcessStartInfo
+                // Check if Aseprite is already running
+                if (_asepriteProcess != null && !_asepriteProcess.HasExited)
                 {
-                    FileName = _settings.AsepritePath,
-                    Arguments = $"\"{filePath}\"",
-                    UseShellExecute = true
-                };
-
-                var process = Process.Start(processInfo);
-                if (process != null)
-                {
-                    _openedFiles[process.Id] = filePath;
-                    process.EnableRaisingEvents = true;
-                    process.Exited += (s, e) => OnProcessExited(process.Id);
+                    // Open file in existing Aseprite instance (new tab)
+                    var processInfo = new ProcessStartInfo
+                    {
+                        FileName = _settings.AsepritePath,
+                        Arguments = $"\"{filePath}\"",
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+                    
+                    Process.Start(processInfo);
                     return true;
+                }
+                else
+                {
+                    // Start new Aseprite instance
+                    var processInfo = new ProcessStartInfo
+                    {
+                        FileName = _settings.AsepritePath,
+                        Arguments = $"\"{filePath}\"",
+                        UseShellExecute = true
+                    };
+
+                    _asepriteProcess = Process.Start(processInfo);
+                    if (_asepriteProcess != null)
+                    {
+                        _openedFiles[_asepriteProcess.Id] = filePath;
+                        _asepriteProcess.EnableRaisingEvents = true;
+                        _asepriteProcess.Exited += (s, e) => OnProcessExited(_asepriteProcess.Id);
+                        return true;
+                    }
                 }
             }
             catch (Exception ex)
@@ -107,6 +170,12 @@ namespace PixelArtManager.Services
         private void OnProcessExited(int processId)
         {
             _openedFiles.Remove(processId);
+            
+            // Clear main process reference if it's the one that exited
+            if (_asepriteProcess?.Id == processId)
+            {
+                _asepriteProcess = null;
+            }
             
             if (_openedFiles.Count == 0)
             {

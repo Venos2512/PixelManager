@@ -35,6 +35,11 @@
                 <Button Content="🗑️ Remove" Command="{Binding RemoveLevelCommand}" 
                         Style="{StaticResource DangerButton}" Margin="0,0,8,0"/>
                 <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="8,0"/>
+                <Button Content="📝 Rename Images" 
+                        Command="{Binding RenameAssignedImagesCommand}"
+                        ToolTip="Đổi tên các ảnh đã assign theo cú pháp Paint_Lv{number}"
+                        Margin="0,0,8,0"/>
+                <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="8,0"/>
                 <TextBlock Text="Drag and drop PNG files or CSV here to import" 
                            Foreground="{StaticResource TextSecondaryBrush}"
                            VerticalAlignment="Center"/>

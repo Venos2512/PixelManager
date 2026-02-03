@@ -92,6 +92,7 @@ namespace PixelArtManager.ViewModels
         public ICommand PreviousPageCommand { get; }
         public ICommand FirstPageCommand { get; }
         public ICommand LastPageCommand { get; }
+        public ICommand RenameAssignedImagesCommand { get; }
 
         // Event to request opening assign dialog (handled by MainViewModel)
         public event EventHandler<Level>? AssignImageRequested;
@@ -101,6 +102,9 @@ namespace PixelArtManager.ViewModels
         
         // Event to notify when bulk level changes are complete
         public event EventHandler? LevelsImported;
+        
+        // Event to notify when images have been renamed
+        public event EventHandler? ImagesRenamed;
         
         public bool IsBulkUpdating { get; private set; }
 
@@ -131,6 +135,7 @@ namespace PixelArtManager.ViewModels
             PreviousPageCommand = new RelayCommand(GoToPreviousPage, () => CanGoToPreviousPage);
             FirstPageCommand = new RelayCommand(() => CurrentPage = 1, () => CanGoToPreviousPage);
             LastPageCommand = new RelayCommand(() => CurrentPage = TotalPages, () => CanGoToNextPage);
+            RenameAssignedImagesCommand = new RelayCommand(RenameAssignedImages, () => Levels.Any(l => !string.IsNullOrEmpty(l.AssignedImagePath)));
             
             // Subscribe to level changes for pagination update
             Levels.CollectionChanged += (s, e) =>
@@ -177,6 +182,20 @@ namespace PixelArtManager.ViewModels
             UpdatePagedLevels();
         }
 
+        /// <summary>
+        /// Sync all levels back to CurrentProject for saving
+        /// </summary>
+        public void SyncLevelsToProject()
+        {
+            if (CurrentProject == null) return;
+            
+            CurrentProject.Levels.Clear();
+            foreach (var level in Levels)
+            {
+                CurrentProject.Levels.Add(level);
+            }
+        }
+
         private void AddLevel()
         {
             var newLevel = new Level
@@ -189,10 +208,7 @@ namespace PixelArtManager.ViewModels
             var command = new AddLevelCommand(Levels, newLevel);
             _undoRedoManager.ExecuteCommand(command);
             
-            if (CurrentProject != null)
-            {
-                CurrentProject.Levels.Add(newLevel);
-            }
+            SyncLevelsToProject();
         }
 
         private void RemoveLevel()
@@ -202,10 +218,7 @@ namespace PixelArtManager.ViewModels
             var command = new RemoveLevelCommand(Levels, SelectedLevel);
             _undoRedoManager.ExecuteCommand(command);
             
-            if (CurrentProject != null)
-            {
-                CurrentProject.Levels.Remove(SelectedLevel);
-            }
+            SyncLevelsToProject();
             
             SelectedLevel = null;
         }
@@ -234,14 +247,7 @@ namespace PixelArtManager.ViewModels
                         Levels.Add(level);
                     }
 
-                    if (CurrentProject != null)
-                    {
-                        CurrentProject.Levels.Clear();
-                        foreach (var level in importedLevels)
-                        {
-                            CurrentProject.Levels.Add(level);
-                        }
-                    }
+                    SyncLevelsToProject();
 
                     _undoRedoManager.Clear();
                     
@@ -360,10 +366,7 @@ namespace PixelArtManager.ViewModels
                     var command = new AddLevelCommand(Levels, newLevel);
                     _undoRedoManager.ExecuteCommand(command);
 
-                    if (CurrentProject != null)
-                    {
-                        CurrentProject.Levels.Add(newLevel);
-                    }
+                    SyncLevelsToProject();
                 }
                 else if (Path.GetExtension(file).ToLower() == ".csv")
                 {
@@ -377,8 +380,8 @@ namespace PixelArtManager.ViewModels
                         foreach (var level in importedLevels)
                         {
                             Levels.Add(level);
-                            CurrentProject?.Levels.Add(level);
                         }
+                        SyncLevelsToProject();
                     }
                     catch
                     {
@@ -419,8 +422,8 @@ namespace PixelArtManager.ViewModels
                 return;
             }
 
-            // Validate size: image base dimensions must match level size
-            if (image.BaseDimensions != SelectedLevel.Size)
+            // Validate size: image base dimensions must match one of level's allowed sizes
+            if (!SelectedLevel.MatchesSize(image.BaseDimensions))
             {
                 System.Windows.MessageBox.Show(
                     $"Kích thước không khớp!\n\n" +
@@ -436,6 +439,8 @@ namespace PixelArtManager.ViewModels
             var thumbnail = _imageAnalyzer.GenerateThumbnail(image.FilePath, 100, 100);
             var command = new AssignImageCommand(SelectedLevel, image.FilePath, thumbnail);
             _undoRedoManager.ExecuteCommand(command);
+            
+            SyncLevelsToProject();
         }
 
         /// <summary>
@@ -487,6 +492,121 @@ namespace PixelArtManager.ViewModels
             }
             
             return assignedCount;
+        }
+
+        /// <summary>
+        /// Rename all assigned images to match Paint_Lv{number} pattern
+        /// </summary>
+        private void RenameAssignedImages()
+        {
+            var levelsWithImages = Levels.Where(l => !string.IsNullOrEmpty(l.AssignedImagePath)).ToList();
+            
+            if (levelsWithImages.Count == 0)
+            {
+                System.Windows.MessageBox.Show(
+                    "Không có ảnh nào đã được assign.",
+                    "Không có ảnh",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Information);
+                return;
+            }
+
+            // Preview what will be renamed
+            var preview = new System.Text.StringBuilder();
+            preview.AppendLine($"Sẽ đổi tén {levelsWithImages.Count} ảnh:\n");
+            
+            var renames = new List<(Level level, string oldPath, string newPath)>();
+            
+            foreach (var level in levelsWithImages)
+            {
+                var oldPath = level.AssignedImagePath!;
+                var directory = Path.GetDirectoryName(oldPath);
+                var extension = Path.GetExtension(oldPath);
+                var newFileName = $"Paint_Lv{level.LevelNumber}{extension}";
+                var newPath = Path.Combine(directory!, newFileName);
+                
+                // Skip if already has correct name
+                if (Path.GetFileName(oldPath).Equals(newFileName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                    
+                renames.Add((level, oldPath, newPath));
+                preview.AppendLine($"Level {level.LevelNumber}: {Path.GetFileName(oldPath)} → {newFileName}");
+            }
+
+            if (renames.Count == 0)
+            {
+                System.Windows.MessageBox.Show(
+                    "Tất cả các ảnh đã có tén đúng theo cú pháp Paint_Lv{number}.",
+                    "Không cần đổi tén",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Information);
+                return;
+            }
+
+            // Show confirmation
+            var result = System.Windows.MessageBox.Show(
+                preview.ToString() + "\nĐổi tén các file này?",
+                "Xác nhận đổi tén",
+                System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Question);
+
+            if (result != System.Windows.MessageBoxResult.Yes)
+                return;
+
+            // Perform renames
+            int successCount = 0;
+            int failCount = 0;
+            var errors = new System.Text.StringBuilder();
+
+            foreach (var (level, oldPath, newPath) in renames)
+            {
+                try
+                {
+                    // Check if target file already exists
+                    if (File.Exists(newPath))
+                    {
+                        errors.AppendLine($"Level {level.LevelNumber}: File {Path.GetFileName(newPath)} đã tồn tại");
+                        failCount++;
+                        continue;
+                    }
+
+                    // Rename file
+                    File.Move(oldPath, newPath);
+                    
+                    // Update level's assigned path
+                    level.AssignedImagePath = newPath;
+                    
+                    // Update thumbnail if needed
+                    var thumbnail = _imageAnalyzer.GenerateThumbnail(newPath, 100, 100);
+                    level.ThumbnailData = thumbnail;
+                    
+                    successCount++;
+                }
+                catch (Exception ex)
+                {
+                    errors.AppendLine($"Level {level.LevelNumber}: {ex.Message}");
+                    failCount++;
+                }
+            }
+
+            // Sync to project and save
+            SyncLevelsToProject();
+            
+            // Notify MainViewModel to refresh gallery
+            ImagesRenamed?.Invoke(this, EventArgs.Empty);
+
+            // Show results
+            var message = $"Đã đổi tén thành công: {successCount} ảnh";
+            if (failCount > 0)
+            {
+                message += $"\nThất bại: {failCount} ảnh\n\nLỗi:\n{errors}";
+            }
+
+            System.Windows.MessageBox.Show(
+                message,
+                "Đổi tén hoàn tất",
+                System.Windows.MessageBoxButton.OK,
+                failCount > 0 ? System.Windows.MessageBoxImage.Warning : System.Windows.MessageBoxImage.Information);
         }
     }
 }

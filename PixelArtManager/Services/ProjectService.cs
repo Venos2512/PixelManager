@@ -88,6 +88,23 @@ namespace PixelArtManager.Services
             }
         }
 
+        public void DeleteProject(Project project)
+        {
+            var projectFilePath = Path.Combine(project.FolderPath, ProjectFileName);
+            
+            try
+            {
+                if (File.Exists(projectFilePath))
+                {
+                    File.Delete(projectFilePath);
+                }
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"Failed to delete project file: {ex.Message}", ex);
+            }
+        }
+
         public List<PixelArtImage> ScanProjectImages(string folderPath, string? projectName = null)
         {
             var images = new List<PixelArtImage>();

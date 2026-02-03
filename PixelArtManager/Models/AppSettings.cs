@@ -65,8 +65,8 @@ namespace PixelArtManager.Models
         
         /// <summary>
         /// Regex pattern to extract level number from image filename
-        /// Default: Paint_Lv\((\d+)\) matches "Paint_Lv(92).png" → 92
+        /// Default: Paint_Lv(\d+) matches "Paint_Lv12.png" → 12
         /// </summary>
-        public string AutoAssignPattern { get; set; } = @"Paint_Lv\((\d+)\)";
+        public string AutoAssignPattern { get; set; } = @"Paint_Lv(\d+)";
     }
 }

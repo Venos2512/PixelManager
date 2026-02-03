@@ -34,6 +34,11 @@ namespace PixelArtManager.ViewModels
                 if (SetProperty(ref _currentProject, value))
                 {
                     LevelManagerViewModel.CurrentProject = value;
+                    
+                    // Update gallery assigned status and matching counts when project changes
+                    UpdateGalleryAssignedStatus();
+                    UpdateMatchingImageCounts();
+                    
                     OnPropertyChanged(nameof(WindowTitle));
                 }
             }
@@ -97,6 +102,20 @@ namespace PixelArtManager.ViewModels
                 if (LevelManagerViewModel.IsBulkUpdating) return;
                 UpdateGalleryAssignedStatus();
                 UpdateMatchingImageCounts();
+                
+                // Auto-save when levels collection changes (add/remove)
+                if (CurrentProject != null && e.Action != System.Collections.Specialized.NotifyCollectionChangedAction.Move)
+                {
+                    try
+                    {
+                        LevelManagerViewModel.SyncLevelsToProject();
+                        _projectService.SaveProject(CurrentProject);
+                    }
+                    catch
+                    {
+                        // Silently fail - user can manually save
+                    }
+                }
             };
             
             // Subscribe to bulk update completion
@@ -104,6 +123,33 @@ namespace PixelArtManager.ViewModels
             {
                 UpdateGalleryAssignedStatus();
                 UpdateMatchingImageCounts();
+                
+                // Auto-save project after importing levels
+                if (CurrentProject != null)
+                {
+                    try
+                    {
+                        LevelManagerViewModel.SyncLevelsToProject();
+                        _projectService.SaveProject(CurrentProject);
+                        StatusMessage = $"✓ Imported and saved {LevelManagerViewModel.Levels.Count} levels";
+                    }
+                    catch (Exception ex)
+                    {
+                        StatusMessage = $"Imported but failed to save: {ex.Message}";
+                    }
+                }
+            };
+            
+            // Subscribe to image rename completion
+            LevelManagerViewModel.ImagesRenamed += async (s, e) =>
+            {
+                // Reload gallery to refresh thumbnails and filenames
+                if (CurrentProject != null)
+                {
+                    await GalleryViewModel.LoadFromFolderAsync(CurrentProject.FolderPath);
+                    UpdateGalleryAssignedStatus();
+                    StatusMessage = "✓ Gallery refreshed after rename";
+                }
             };
 
             NewProjectCommand = new RelayCommand(NewProject);
@@ -168,6 +214,13 @@ namespace PixelArtManager.ViewModels
                 StatusMessage = $"✓ Đã assign {image.FileName} vào Level {selectedLevel.LevelNumber}";
                 UpdateGalleryAssignedStatus();
                 UpdateMatchingImageCounts();
+                
+                // Auto-save project after assignment
+                if (CurrentProject != null)
+                {
+                    LevelManagerViewModel.SyncLevelsToProject();
+                    _projectService.SaveProject(CurrentProject);
+                }
             }
             catch (Exception ex)
             {
@@ -206,6 +259,13 @@ namespace PixelArtManager.ViewModels
             {
                 LevelManagerViewModel.DoAssignImage(level, dialog.SelectedImage);
                 StatusMessage = $"✓ Đã assign {dialog.SelectedImage.FileName} vào Level {level.LevelNumber}";
+                
+                // Auto-save project after assignment
+                if (CurrentProject != null)
+                {
+                    LevelManagerViewModel.SyncLevelsToProject();
+                    _projectService.SaveProject(CurrentProject);
+                }
             }
         }
 
@@ -213,6 +273,26 @@ namespace PixelArtManager.ViewModels
         {
             var settings = AppSettings.Load();
             var pattern = settings.CsvMapping.AutoAssignPattern;
+            
+            // Validate regex pattern
+            if (!string.IsNullOrEmpty(pattern))
+            {
+                try
+                {
+                    _ = new System.Text.RegularExpressions.Regex(pattern);
+                }
+                catch (Exception ex)
+                {
+                    System.Windows.MessageBox.Show(
+                        $"Lỗi regex pattern: {ex.Message}\n\n" +
+                        $"Pattern hiện tại: {pattern}\n\n" +
+                        "Vui lòng vào Settings để sửa lại pattern.",
+                        "Invalid Pattern",
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Error);
+                    return;
+                }
+            }
             
             if (string.IsNullOrEmpty(pattern))
             {
@@ -231,6 +311,14 @@ namespace PixelArtManager.ViewModels
                 StatusMessage = $"✓ Auto-assign thành công: {assignedCount} ảnh đã được gán vào level tương ứng";
                 UpdateGalleryAssignedStatus();
                 UpdateMatchingImageCounts();
+                
+                // Auto-save project after auto-assign
+                if (CurrentProject != null)
+                {
+                    LevelManagerViewModel.SyncLevelsToProject();
+                    _projectService.SaveProject(CurrentProject);
+                }
+                
                 System.Windows.MessageBox.Show(
                     $"Đã tự động gán {assignedCount} ảnh vào các level tương ứng.",
                     "Auto-Assign Hoàn Tất",
@@ -278,9 +366,10 @@ namespace PixelArtManager.ViewModels
             foreach (var level in LevelManagerViewModel.Levels)
             {
                 // Count images that match this level's requirements (size and color range)
+                // Size can be multiple values like "25x25;25x30" - image matches if it fits ANY size
                 var count = images.Count(img => 
                     level.MatchesColorCount(img.ColorCount) && 
-                    img.BaseDimensions == level.Size &&
+                    level.MatchesSize(img.BaseDimensions) &&
                     !assignedPaths.Contains(img.FilePath));
                 
                 level.MatchingImageCount = count;
@@ -353,6 +442,9 @@ namespace PixelArtManager.ViewModels
 
             try
             {
+                // Sync levels from LevelManagerViewModel to Project
+                LevelManagerViewModel.SyncLevelsToProject();
+                
                 _projectService.SaveProject(CurrentProject);
                 StatusMessage = $"Saved project: {CurrentProject.Name}";
             }
@@ -360,6 +452,47 @@ namespace PixelArtManager.ViewModels
             {
                 System.Windows.MessageBox.Show($"Failed to save project: {ex.Message}", "Error",
                     System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            }
+        }
+
+        private void DeleteProject()
+        {
+            if (CurrentProject == null) return;
+
+            var result = System.Windows.MessageBox.Show(
+                $"Bạn có chắc muốn xóa dữ liệu của project '{CurrentProject.Name}'?\n\n" +
+                "Lưu ý: Chỉ xóa file project.json, không xóa các file ảnh.",
+                "Xóa Project Data",
+                System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Warning);
+
+            if (result == System.Windows.MessageBoxResult.Yes)
+            {
+                try
+                {
+                    _projectService.DeleteProject(CurrentProject);
+                    
+                    // Clear current project and levels
+                    var projectName = CurrentProject.Name;
+                    CurrentProject = null;
+                    LevelManagerViewModel.Levels.Clear();
+                    
+                    StatusMessage = $"\u2713 Đã xóa project data: {projectName}";
+                    
+                    System.Windows.MessageBox.Show(
+                        $"Đã xóa dữ liệu của project '{projectName}' thành công.",
+                        "Thành công",
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    System.Windows.MessageBox.Show(
+                        $"Lỗi khi xóa project: {ex.Message}",
+                        "Lỗi",
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Error);
+                }
             }
         }
 

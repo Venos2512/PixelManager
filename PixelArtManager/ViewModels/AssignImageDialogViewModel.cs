@@ -124,7 +124,10 @@ namespace PixelArtManager.ViewModels
             FilteredImages.Clear();
             SelectedImage = null;
 
-            var filtered = _allImages.AsEnumerable();
+            // Always exclude assigned images first for performance
+            var filtered = _allImages
+                .Where(i => !_assignedPaths.Contains(i.FilePath))
+                .AsEnumerable();
 
             // Search filter
             if (!string.IsNullOrWhiteSpace(SearchText))
@@ -138,20 +141,17 @@ namespace PixelArtManager.ViewModels
             {
                 filtered = filtered.Where(i => 
                     _level.MatchesColorCount(i.ColorCount) && 
-                    i.BaseDimensions == _level.Size);
+                    _level.MatchesSize(i.BaseDimensions));
             }
 
-            // Show only unassigned
-            if (ShowOnlyUnassigned)
-            {
-                filtered = filtered.Where(i => !_assignedPaths.Contains(i.FilePath));
-            }
+            // Note: ShowOnlyUnassigned is now redundant since we always filter unassigned first
+            // But keep it for backward compatibility (it will just do nothing)
 
             foreach (var image in filtered.OrderBy(i => i.FileName))
             {
                 var selectable = new SelectableImage(image)
                 {
-                    IsMatch = _level.MatchesColorCount(image.ColorCount) && image.BaseDimensions == _level.Size
+                    IsMatch = _level.MatchesColorCount(image.ColorCount) && _level.MatchesSize(image.BaseDimensions)
                 };
                 FilteredImages.Add(selectable);
             }

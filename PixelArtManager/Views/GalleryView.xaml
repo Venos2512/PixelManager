@@ -20,6 +20,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -134,20 +135,50 @@
             </StackPanel>
         </Border>
 
+        <!-- Assignment Filters -->
+        <Border Grid.Row="3" Background="{StaticResource SurfaceBrush}" Padding="8,4" 
+                BorderThickness="0,0,0,1" BorderBrush="{StaticResource BorderBrush}">
+            <StackPanel>
+                <TextBlock Text="📋 ASSIGNMENT" FontSize="9" FontWeight="SemiBold" 
+                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                <ItemsControl ItemsSource="{Binding AssignmentFilters}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Margin="2" Padding="6,3" FontSize="10"
+                                    Command="{Binding DataContext.SelectAssignmentFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"
+                                    Background="{Binding IsSelected, Converter={StaticResource BoolToAccentConverter}}">
+                                <TextBlock Text="{Binding DisplayText}" 
+                                           Foreground="{StaticResource TextPrimaryBrush}"/>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
         <!-- Gallery Grid -->
-        <ScrollViewer Grid.Row="3" 
+        <ScrollViewer Grid.Row="4" 
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
-                      Padding="8">
-            <ItemsControl ItemsSource="{Binding FilteredImages}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel Orientation="Horizontal"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Background="{StaticResource SurfaceBrush}"
+                      Padding="8"
+                      x:Name="GalleryScrollViewer"
+                      ScrollChanged="OnScrollChanged">
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding FilteredImages}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{StaticResource SurfaceBrush}"
                                 BorderBrush="{StaticResource BorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="6"
@@ -226,10 +257,20 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            
+            <!-- Load More Button -->
+            <Button Content="⬇ Load More Images"
+                    Command="{Binding LoadMoreImagesCommand}"
+                    Visibility="{Binding HasMoreImages, Converter={StaticResource BoolToVisibilityConverter}}"
+                    HorizontalAlignment="Center"
+                    Margin="0,16,0,8"
+                    Padding="16,8"
+                    FontSize="12"/>
+            </StackPanel>
         </ScrollViewer>
 
         <!-- Loading Overlay -->
-        <Border Grid.Row="3" 
+        <Border Grid.Row="4" 
                 Background="#80000000"
                 Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibilityConverter}}">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
@@ -246,7 +287,7 @@
         </Border>
 
         <!-- Empty State -->
-        <Border Grid.Row="3" 
+        <Border Grid.Row="4" 
                 Visibility="{Binding FilteredImages.Count, Converter={StaticResource EmptyToVisibilityConverter}}">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                 <TextBlock Text="🖼️" FontSize="48" HorizontalAlignment="Center"/>

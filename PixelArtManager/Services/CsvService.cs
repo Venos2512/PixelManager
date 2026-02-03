@@ -121,6 +121,7 @@ namespace PixelArtManager.Services
                 "easy" => Difficulty.Easy,
                 "medium" => Difficulty.Medium,
                 "hard" => Difficulty.Hard,
+                "veryhard" => Difficulty.VeryHard,
                 _ => Difficulty.Easy
             };
         }

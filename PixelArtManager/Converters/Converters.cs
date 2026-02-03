@@ -19,6 +19,7 @@ namespace PixelArtManager.Converters
                     Difficulty.Easy => new SolidColorBrush(Color.FromRgb(76, 175, 80)),     // Green
                     Difficulty.Medium => new SolidColorBrush(Color.FromRgb(255, 152, 0)),   // Orange
                     Difficulty.Hard => new SolidColorBrush(Color.FromRgb(244, 67, 54)),     // Red
+                    Difficulty.VeryHard => new SolidColorBrush(Color.FromRgb(183, 28, 28)), // Dark Red
                     _ => new SolidColorBrush(Colors.Gray)
                 };
             }

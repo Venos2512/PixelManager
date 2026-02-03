@@ -92,10 +92,11 @@
                 </StackPanel>
             </CheckBox>
 
-            <!-- Show Only Unassigned -->
+            <!-- Show Only Unassigned - Hidden: now always filters unassigned only -->
             <CheckBox Grid.Column="2" 
                       IsChecked="{Binding ShowOnlyUnassigned}"
-                      VerticalAlignment="Center">
+                      VerticalAlignment="Center"
+                      Visibility="Collapsed">
                 <StackPanel>
                     <TextBlock Text="Show only" Foreground="{StaticResource TextPrimaryBrush}"/>
                     <TextBlock Text="&quot;Unassigned&quot;" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}"/>

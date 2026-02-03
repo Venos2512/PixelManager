@@ -26,7 +26,12 @@ namespace PixelArtManager.ViewModels
         private SizeFilterItem? _selectedSizeFilter;
         private ColorFilterItem? _selectedColorFilter;
         private string _searchText = string.Empty;
+        private string? _selectedAssignmentFilter;
         private HashSet<string> _assignedImagePaths = new();
+        private List<PixelArtImage> _allFilteredImages = new();
+        private int _loadedImageCount = 0;
+        private const int ImagesPerBatch = 100;
+        private bool _hasMoreImages = false;
 
         public ObservableCollection<PixelArtImage> Images { get; } = new();
         public ObservableCollection<PixelArtImage> FilteredImages { get; } = new();
@@ -35,6 +40,7 @@ namespace PixelArtManager.ViewModels
         // Dynamic filter collections
         public ObservableCollection<SizeFilterItem> SizeFilters { get; } = new();
         public ObservableCollection<ColorFilterItem> ColorFilters { get; } = new();
+        public ObservableCollection<FilterItem> AssignmentFilters { get; } = new();
 
         public string? SelectedProjectFilter
         {
@@ -80,6 +86,18 @@ namespace PixelArtManager.ViewModels
             }
         }
 
+        public string? SelectedAssignmentFilter
+        {
+            get => _selectedAssignmentFilter;
+            set
+            {
+                if (SetProperty(ref _selectedAssignmentFilter, value))
+                {
+                    ApplyFilter();
+                }
+            }
+        }
+
         public PixelArtImage? SelectedImage
         {
             get => _selectedImage;
@@ -117,6 +135,12 @@ namespace PixelArtManager.ViewModels
             }
         }
 
+        public bool HasMoreImages
+        {
+            get => _hasMoreImages;
+            set => SetProperty(ref _hasMoreImages, value);
+        }
+
         /// <summary>
         /// Update the set of assigned image paths (called from MainViewModel)
         /// </summary>
@@ -141,7 +165,9 @@ namespace PixelArtManager.ViewModels
         public ICommand BrowseFolderCommand { get; }
         public ICommand SelectSizeFilterCommand { get; }
         public ICommand SelectColorFilterCommand { get; }
+        public ICommand SelectAssignmentFilterCommand { get; }
         public ICommand ClearFiltersCommand { get; }
+        public ICommand LoadMoreImagesCommand { get; }
 
         public event EventHandler<PixelArtImage>? ImageDoubleClicked;
         public event EventHandler<PixelArtImage>? ImageSelectedForAssignment;
@@ -164,10 +190,18 @@ namespace PixelArtManager.ViewModels
             BrowseFolderCommand = new RelayCommand(BrowseFolder);
             SelectSizeFilterCommand = new RelayCommand<SizeFilterItem>(SelectSizeFilter);
             SelectColorFilterCommand = new RelayCommand<ColorFilterItem>(SelectColorFilter);
+            SelectAssignmentFilterCommand = new RelayCommand<FilterItem>(SelectAssignmentFilter);
             ClearFiltersCommand = new RelayCommand(ClearFilters);
+            LoadMoreImagesCommand = new RelayCommand(LoadMoreImages, () => HasMoreImages);
+
+            // Initialize assignment filters
+            AssignmentFilters.Add(new FilterItem { Value = "All", DisplayText = "All", IsSelected = true });
+            AssignmentFilters.Add(new FilterItem { Value = "Assigned", DisplayText = "✓ Assigned" });
+            AssignmentFilters.Add(new FilterItem { Value = "Unassigned", DisplayText = "○ Unassigned" });
 
             _fileWatcher.FileChanged += OnFileChanged;
             _selectedProjectFilter = "All Projects";
+            _selectedAssignmentFilter = "All";
 
             // Don't auto-load here - MainWindow.OnLoaded will call LoadGallery()
         }
@@ -182,11 +216,33 @@ namespace PixelArtManager.ViewModels
             SelectedColorFilter = (SelectedColorFilter == filter) ? null : filter;
         }
 
+        private void SelectAssignmentFilter(FilterItem? filter)
+        {
+            // Deselect all
+            foreach (var f in AssignmentFilters)
+                f.IsSelected = false;
+            
+            if (filter != null)
+            {
+                filter.IsSelected = true;
+                SelectedAssignmentFilter = filter.Value;
+            }
+            else
+            {
+                SelectedAssignmentFilter = "All";
+            }
+        }
+
         private void ClearFilters()
         {
             SelectedSizeFilter = null;
             SelectedColorFilter = null;
             SelectedProjectFilter = "All Projects";
+            SelectedAssignmentFilter = "All";
+            
+            // Reset assignment filter selection
+            foreach (var f in AssignmentFilters)
+                f.IsSelected = (f.Value == "All");
         }
 
         /// <summary>
@@ -275,17 +331,33 @@ namespace PixelArtManager.ViewModels
                 var progress = new Progress<int>(p => LoadProgress = p);
                 var images = await _projectService.ScanProjectImagesAsync(folderPath, null, progress);
                 
-                // Add all images and collect project names
+                // Collect project names and prepare filter data while scanning
                 var projectNames = new HashSet<string>();
+                var sizeGroups = new Dictionary<(int, int), int>();
+                var colorCounts = new int[8]; // For 8 color ranges
                 
-                // Batch add images to UI for better performance
+                // Process all images once
                 foreach (var image in images)
                 {
-                    Images.Add(image);
                     if (!string.IsNullOrEmpty(image.ProjectName))
                     {
                         projectNames.Add(image.ProjectName);
                     }
+                    
+                    // Count for size filter
+                    var sizeKey = (image.BaseWidth, image.BaseHeight);
+                    sizeGroups.TryGetValue(sizeKey, out var count);
+                    sizeGroups[sizeKey] = count + 1;
+                    
+                    // Count for color filter
+                    var colorIndex = GetColorRangeIndex(image.ColorCount);
+                    if (colorIndex >= 0) colorCounts[colorIndex]++;
+                }
+                
+                // Batch add to ObservableCollection - single UI update
+                foreach (var image in images)
+                {
+                    Images.Add(image);
                 }
 
                 // Add project filters sorted
@@ -294,9 +366,11 @@ namespace PixelArtManager.ViewModels
                     ProjectFilters.Add(projectName);
                 }
 
-                // Build dynamic filters based on actual images
-                BuildDynamicFilters();
+                // Build dynamic filters with pre-computed counts
+                BuildDynamicFilters(sizeGroups, colorCounts);
                 
+                // Defer filter application slightly to let UI settle
+                await System.Threading.Tasks.Task.Delay(50);
                 ApplyFilter();
                 _fileWatcher.StartWatchingFolder(folderPath);
 
@@ -316,50 +390,58 @@ namespace PixelArtManager.ViewModels
             }
         }
 
-        private void BuildDynamicFilters()
+        private int GetColorRangeIndex(int colorCount)
         {
-            // Build size filters - group by BASE dimensions (after downscale)
-            var sizeGroups = Images
-                .GroupBy(i => new { i.BaseWidth, i.BaseHeight })
-                .OrderBy(g => g.Key.BaseWidth * g.Key.BaseHeight)
-                .ToList();
+            if (colorCount <= 4) return 0;
+            if (colorCount <= 8) return 1;
+            if (colorCount <= 16) return 2;
+            if (colorCount <= 32) return 3;
+            if (colorCount <= 64) return 4;
+            if (colorCount <= 128) return 5;
+            if (colorCount <= 256) return 6;
+            return 7; // 256+
+        }
 
-            foreach (var group in sizeGroups)
+        private void BuildDynamicFilters(Dictionary<(int, int), int> sizeGroups, int[] colorCounts)
+        {
+            // Build size filters from pre-computed data
+            foreach (var kvp in sizeGroups.OrderBy(x => x.Key.Item1 * x.Key.Item2))
             {
+                var (width, height) = kvp.Key;
                 SizeFilters.Add(new SizeFilterItem
                 {
-                    Value = $"{group.Key.BaseWidth}x{group.Key.BaseHeight}",
-                    DisplayText = $"{group.Key.BaseWidth}×{group.Key.BaseHeight}",
-                    Width = group.Key.BaseWidth,
-                    Height = group.Key.BaseHeight,
-                    Count = group.Count()
+                    Value = $"{width}x{height}",
+                    DisplayText = $"{width}×{height}",
+                    Width = width,
+                    Height = height,
+                    Count = kvp.Value
                 });
             }
 
-            // Build color count filters - group into ranges
-            var colorRanges = new List<(int min, int max, string label)>
+            // Build color count filters from pre-computed data
+            var colorRanges = new[]
             {
-                (1, 4, "1-4"),
-                (5, 8, "5-8"),
-                (9, 16, "9-16"),
-                (17, 32, "17-32"),
-                (33, 64, "33-64"),
-                (65, 128, "65-128"),
-                (129, 256, "129-256"),
-                (257, int.MaxValue, "256+")
+                (1, 4, "1-4", 0),
+                (5, 8, "5-8", 1),
+                (9, 16, "9-16", 2),
+                (17, 32, "17-32", 3),
+                (33, 64, "33-64", 4),
+                (65, 128, "65-128", 5),
+                (129, 256, "129-256", 6),
+                (257, int.MaxValue, "256+", 7)
             };
 
-            foreach (var range in colorRanges)
+            foreach (var (min, max, label, index) in colorRanges)
             {
-                var count = Images.Count(i => i.ColorCount >= range.min && i.ColorCount <= range.max);
+                var count = colorCounts[index];
                 if (count > 0)
                 {
                     ColorFilters.Add(new ColorFilterItem
                     {
-                        Value = range.label,
-                        DisplayText = $"{range.label}c",
-                        MinColors = range.min,
-                        MaxColors = range.max,
+                        Value = label,
+                        DisplayText = $"{label}c",
+                        MinColors = min,
+                        MaxColors = max,
                         Count = count
                     });
                 }
@@ -408,36 +490,57 @@ namespace PixelArtManager.ViewModels
                 filtered = filtered.Where(i => i.ColorCount >= SelectedColorFilter.MinColors && i.ColorCount <= SelectedColorFilter.MaxColors);
             }
 
-            // Prepare result list
-            var result = filtered.ToList();
-
-            // Update IsAssigned status before display
-            foreach (var img in result)
+            // Assignment filter
+            if (!string.IsNullOrEmpty(SelectedAssignmentFilter) && SelectedAssignmentFilter != "All")
             {
-                img.IsAssigned = _assignedImagePaths.Contains(img.FilePath);
-            }
-            
-            // Check if collection already matches to avoid flicker
-            if (FilteredImages.Count == result.Count)
-            {
-                bool different = false;
-                for (int i = 0; i < result.Count; i++)
+                if (SelectedAssignmentFilter == "Assigned")
                 {
-                    if (FilteredImages[i] != result[i])
-                    {
-                        different = true;
-                        break;
-                    }
+                    filtered = filtered.Where(i => _assignedImagePaths.Contains(i.FilePath));
                 }
-                if (!different) return;
+                else if (SelectedAssignmentFilter == "Unassigned")
+                {
+                    filtered = filtered.Where(i => !_assignedImagePaths.Contains(i.FilePath));
+                }
             }
 
-            // Update collection
-            FilteredImages.Clear();
-            foreach (var item in result)
+            // Prepare result list
+            _allFilteredImages = filtered.ToList();
+
+            // Update IsAssigned status only if needed
+            if (SelectedAssignmentFilter != "Assigned" && SelectedAssignmentFilter != "Unassigned")
             {
-                FilteredImages.Add(item);
+                foreach (var img in _allFilteredImages)
+                {
+                    img.IsAssigned = _assignedImagePaths.Contains(img.FilePath);
+                }
             }
+
+            // Reset and load first batch
+            _loadedImageCount = 0;
+            FilteredImages.Clear();
+            LoadNextBatch();
+        }
+
+        private void LoadNextBatch()
+        {
+            var imagesToLoad = _allFilteredImages
+                .Skip(_loadedImageCount)
+                .Take(ImagesPerBatch)
+                .ToList();
+
+            foreach (var img in imagesToLoad)
+            {
+                FilteredImages.Add(img);
+            }
+
+            _loadedImageCount += imagesToLoad.Count;
+            HasMoreImages = _loadedImageCount < _allFilteredImages.Count;
+        }
+
+        private void LoadMoreImages()
+        {
+            if (!HasMoreImages) return;
+            LoadNextBatch();
         }
 
         private void OpenInAseprite()

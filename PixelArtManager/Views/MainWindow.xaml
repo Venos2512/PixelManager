@@ -32,6 +32,7 @@
         <Menu Grid.Row="0" Background="{StaticResource SurfaceBrush}">
             <MenuItem Header="_File">
                 <MenuItem Header="_Save Project" Command="{Binding SaveProjectCommand}" InputGestureText="Ctrl+S"/>
+                <MenuItem Header="_Delete Project Data" Command="{Binding DeleteProjectCommand}"/>
                 <Separator/>
                 <MenuItem Header="E_xit" Command="{Binding ExitCommand}"/>
             </MenuItem>

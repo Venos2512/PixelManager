@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace PixelArtManager.Models
@@ -9,7 +10,8 @@ namespace PixelArtManager.Models
         Tutorial,
         Easy,
         Medium,
-        Hard
+        Hard,
+        VeryHard
     }
 
     public enum LevelStatus
@@ -105,6 +107,25 @@ namespace PixelArtManager.Models
         {
             var (min, max) = GetColorRange();
             return imageColorCount >= min && imageColorCount <= max;
+        }
+
+        /// <summary>
+        /// Check if image dimensions match this level's size requirement
+        /// Supports multiple sizes separated by semicolon: "25x25;25x30"
+        /// Returns true if image matches ANY of the specified sizes
+        /// </summary>
+        public bool MatchesSize(string imageDimensions)
+        {
+            if (string.IsNullOrEmpty(Size) || string.IsNullOrEmpty(imageDimensions))
+                return false;
+
+            // Split by semicolon to support multiple sizes
+            var allowedSizes = Size.Split(';', StringSplitOptions.RemoveEmptyEntries)
+                                   .Select(s => s.Trim())
+                                   .ToArray();
+
+            // Check if image dimensions match ANY of the allowed sizes
+            return allowedSizes.Any(size => size.Equals(imageDimensions, StringComparison.OrdinalIgnoreCase));
         }
 
         public string Size

@@ -91,5 +91,24 @@ namespace PixelArtManager.Views
                 viewModel.AssignSelectedToLevel();
             }
         }
+
+        private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            if (sender is ScrollViewer scrollViewer && DataContext is GalleryViewModel viewModel)
+            {
+                // Auto-load more when scrolling near bottom (within 200px)
+                var offset = scrollViewer.VerticalOffset;
+                var viewport = scrollViewer.ViewportHeight;
+                var extent = scrollViewer.ExtentHeight;
+
+                if (extent > 0 && offset + viewport >= extent - 200)
+                {
+                    if (viewModel.HasMoreImages && viewModel.LoadMoreImagesCommand.CanExecute(null))
+                    {
+                        viewModel.LoadMoreImagesCommand.Execute(null);
+                    }
+                }
+            }
+        }
     }
 }
